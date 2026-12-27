@@ -1,3 +1,13 @@
+# TorSwitch build artifacts (packages belong in GitHub Releases, not Git)
+*.deb
+*.deb.*
+torswitch_*.deb
+
+# Local editor / temporary files
+*.tmp
+*.swp
+.DS_Store
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

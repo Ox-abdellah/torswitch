@@ -1,0 +1,59 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Validate Python syntax
+        run: python -m py_compile torswitch.py tests/test_torswitch.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  package:
+    name: Build Debian package
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build package
+        run: sh build_deb.sh
+      - name: Verify package metadata and contents
+        run: |
+          set -eux
+          test -f torswitch_2.2.2_all.deb
+          test "$(dpkg-deb -f torswitch_2.2.2_all.deb Package)" = "torswitch"
+          test "$(dpkg-deb -f torswitch_2.2.2_all.deb Version)" = "2.2.2"
+          test "$(dpkg-deb -f torswitch_2.2.2_all.deb Architecture)" = "all"
+          dpkg-deb --info torswitch_2.2.2_all.deb
+          dpkg-deb --contents torswitch_2.2.2_all.deb
+          D=$(mktemp -d)
+          dpkg-deb -x torswitch_2.2.2_all.deb "$D"
+          cmp torswitch.py "$D/usr/bin/torswitch"
+          test -x "$D/usr/bin/torswitch"
+          dpkg-deb -e torswitch_2.2.2_all.deb "$D/DEBIAN"
+          test -x "$D/DEBIAN/prerm"
+          grep -q 'torswitch recover' "$D/DEBIAN/prerm"
+      - name: Upload Debian package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: torswitch_2.2.2_all.deb
+          path: torswitch_2.2.2_all.deb
+          if-no-files-found: error
+          retention-days: 7
